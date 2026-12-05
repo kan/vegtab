@@ -67,6 +67,7 @@ ID 基盤（kan/game の `wrangler dev`）とゲーム（`vite`）は `scripts/d
 - Worker の `ID` binding は、dev registry で ID 基盤（`kan-game-local`）につながる。dev registry の既定の場所は `wrangler dev` と `@cloudflare/vite-plugin` で違う。そこで `scripts/dev.mjs` が `CLOUDFLARE_DEV_REGISTRY_PATH` を `~/.config/.wrangler/registry` に設定して 2 つのプロセスへ渡す。これが無いと `ID` が `Worker "kan-game-local" not found` で失敗する
 - `scripts/dev.mjs` は、画面の URL を `ALLOWED_ORIGINS` として Worker と ID 基盤へ渡し、kan/game の `.dev.vars` の `ID_PUBLIC_KEYS` を Worker へ渡す。kan/game とこのリポジトリの `.dev.vars` に書き足す必要はない
   - Worker へは、環境変数 `VEGTAB_DEV_VARS`（JSON）で `vite` へ渡し、`vite.config.ts` の `devVars()` が `cloudflare({ config })` で `vars` を上書きする。上書きは `vite` の開発サーバー（`command === 'serve'`）のときだけで、ビルドには入らない
+  - `vite` では、このリポジトリの `.dev.vars`（無ければ `.env`、`.env.local`、環境変数）の値がこの上書きに勝つ。`scripts/dev.mjs` は、自分が渡す名前（`ALLOWED_ORIGINS` など）がそれらのファイルにあると止まり、同じ名前の環境変数は `vite` へ渡さない
 - 起動に `dist` は要らない
 - cron（`triggers`）は手元では自動で動かない。`curl "http://localhost:<vite のポート>/cdn-cgi/handler/scheduled?cron=5+15+*+*+*"` で起動する
 - roji 経由では、画面（roji の URL）とポータル（`localhost`）のホストが違い、ID の Cookie を共有しない。復旧コードや退会をポータルで試すときは `npm run dev:all` で起動し、起動時に出る ID 基盤の URL を開く

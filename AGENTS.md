@@ -77,6 +77,8 @@ Vite のプラグインは Worker の環境のビルドでも動くので、画�
   `DAILY_SEED_SECRET` を環境変数 `VEGTAB_DEV_VARS`（JSON）で `vite` へ渡し、`vite.config.ts` が `cloudflare({ config })` で
   `vars` を上書きする（`command === 'serve'` のときだけ。ビルドには入れない）。`.dev.vars` を置くと、その値が
   `wrangler types` に入って `npm run typecheck` が失敗する
+  - `vite` では `.dev.vars`（無ければ `.env`、`.env.local`、環境変数）の値が `cloudflare({ config })` の上書きに勝つ。
+    `scripts/dev.mjs` は、自分が渡す名前がそれらのファイルにあると止まり、同じ名前の環境変数は `vite` へ渡さない
 - ローカル D1 のマイグレーション適用（初回と、マイグレーションを足した後）: `npm run db:migrate`
 
 ### PWA アイコン
