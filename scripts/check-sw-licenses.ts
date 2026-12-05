@@ -6,9 +6,10 @@ import { SERVICE_WORKER_PACKAGES } from './licenses-plugin.ts';
  * Run after `vite build` (npm run build): the workbox packages the service worker was built with
  * must be the ones licenses.json lists (SERVICE_WORKER_PACKAGES). vite-plugin-pwa writes the worker
  * after the bundle the licences plugin sees, so only the output can tell. Each workbox module
- * leaves "workbox:<name>:" in dist/workbox-*.js. From TAKO-SEN's scripts/check-sw-licenses.ts (#124)
+ * leaves "workbox:<name>:" in dist/client/workbox-*.js (the screen's output of @cloudflare/vite-plugin).
+ * From TAKO-SEN's scripts/check-sw-licenses.ts (#124)
  */
-const dist = path.resolve(import.meta.dirname, '../dist');
+const dist = path.resolve(import.meta.dirname, '../dist/client');
 const runtime = fs.readdirSync(dist).filter(f => /^workbox-.*\.js$/.test(f));
 if (runtime.length === 0) throw new Error('check-sw-licenses: no workbox-*.js');
 const built = new Set<string>();

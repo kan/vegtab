@@ -11,12 +11,12 @@
     "dev": "npm run dev:all",
     "dev:all": "node scripts/dev.mjs",
     "dev:roji": "roji run vegtab -- node scripts/dev.mjs",
-    "build": "vue-tsc --noEmit && vite build && node scripts/check-sw-licenses.ts",
+    "build": "vue-tsc --noEmit && vite build && node scripts/check-sw-licenses.ts && node scripts/check-server-licenses.ts",
     "test": "vitest run",
     "typecheck": "vue-tsc --noEmit && wrangler types --check --strict-vars=false && tsc --noEmit -p tsconfig.worker.json",
     "deploy": "npm run deploy:production",
-    "deploy:dev": "npm run build && npm run db:migrate:dev && wrangler deploy --env dev",
-    "deploy:production": "npm run build && npm run db:migrate:prod && wrangler deploy --env production && npm run tag:production",
+    "deploy:dev": "node scripts/with-cloudflare-env.mjs dev npm run build && npm run db:migrate:dev && wrangler deploy",
+    "deploy:production": "node scripts/with-cloudflare-env.mjs production npm run build && npm run db:migrate:prod && wrangler deploy && npm run tag:production",
     "tag:production": "node -e \"const{execSync:x}=require('child_process');const t='production-'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15);x('git tag -f production');x('git tag '+t);x('git push -f origin refs/tags/production refs/tags/'+t,{stdio:'inherit'})\"",
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "db:migrate:dev": "wrangler d1 migrations apply DB --env dev --remote",
@@ -29,7 +29,8 @@
     "kan-game": "github:kan/game#semver:^1.0.1"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.9.0",
+    "@cloudflare/vite-plugin": "^1.72.1",
+    "@cloudflare/vitest-plugin": "^1.10.3",
     "@types/qrcode": "^1.5.6",
     "@vitejs/plugin-vue": "^6.0.11",
     "pinia": "^4.1.0",
@@ -41,7 +42,7 @@
     "vue": "^3.5.46",
     "vue-i18n": "^11.4.23",
     "vue-tsc": "^3.3.14",
-    "wrangler": "^4.166.0"
+    "wrangler": "^4.171.0"
   },
   "overrides": {
     "sharp": "^0.35.5",

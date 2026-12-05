@@ -13,10 +13,12 @@
   // Top-level only: environments inherit it (not a binding)
   "observability": { "enabled": true },
 
-  // The SPA is served by this same Worker (Static Assets). Build the screen first (`npm run build`): wrangler needs the directory to exist.
+  // The SPA is served by this same Worker (Static Assets). `vite build` (@cloudflare/vite-plugin) builds the screen into
+  // dist/client and the Worker into dist/vegtab_local, and the wrangler.json it writes there points to dist/client
+  // (README「デプロイ」). The directory here names the same place; `vite` and `vite build` do not read it.
   // The API and share pages go to the Worker; everything else is the SPA (unknown paths fall back to index.html)
   "assets": {
-    "directory": "dist",
+    "directory": "dist/client",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/s/*"],
   },

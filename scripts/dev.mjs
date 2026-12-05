@@ -1,15 +1,16 @@
-// Starts the kan-game.app ID platform (kan/game's wrangler dev), the backend
-// (wrangler dev) and the frontend (vite) together, as TAKO-SEN's scripts/dev.mjs
-// does. The Workers take free ports and vite proxies /api and /s/ to the
-// backend, so another project's wrangler dev cannot collide. The backend
-// reaches the ID platform through wrangler's dev registry, which links the `ID`
-// service binding to the running kan/game Worker. Under `roji run`, vite
-// listens on the port roji chose and both Workers accept the URL roji assigned
-// as an origin.
+// Starts the kan-game.app ID platform (kan/game's wrangler dev) and the game
+// (vite) together (kan/game docs/GAME_GUIDE.md「ローカルの開発」). The screen
+// and the Worker (the API and the share pages) are both served by vite through
+// @cloudflare/vite-plugin, so there is no /api proxy. The ID platform takes a
+// free port, so another project's wrangler dev cannot collide. The Worker
+// reaches it through the dev registry, which links the `ID` service binding to
+// the running kan/game Worker. Under `roji run`, vite listens on the port roji
+// chose and both Workers accept the URL roji assigned as an origin.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { resolve } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -58,11 +59,8 @@ if (!publicKeys) {
   process.exit(1);
 }
 
-// wrangler dev needs the assets directory to exist; the SPA itself comes from vite.
-mkdirSync(resolve(root, "dist"), { recursive: true });
-
-// Two wrangler dev processes: each needs its own devtools port too.
-const [apiPort, gamePort, apiInspector, gameInspector] = await freePorts(4);
+// The ID platform's port, and a devtools port for each Worker.
+const [gamePort, apiInspector, gameInspector] = await freePorts(3);
 const rojiUrl = process.env.ROJI_URL;
 const screenPort = (rojiUrl && process.env.PORT) || "5173";
 const screenUrl = rojiUrl
@@ -75,45 +73,40 @@ const portal = `http://localhost:${gamePort}`;
 
 // npm puts .cmd shims on the PATH on Windows; those need a shell.
 const shell = process.platform === "win32";
-// The shell joins the arguments with spaces, and the program then splits them
-// by the Windows rules, which drop bare double quotes. Quote an argument that
-// has some, as the JSON of the keys does.
-const shellArg = (arg) =>
-  shell && arg.includes('"') ? `"${arg.replaceAll('"', '\\"')}"` : arg;
 
-// The backend checks the ID cookie with kan/game's local public key, and
-// accepts the screen's origin. These override wrangler.jsonc, so the
-// backend needs no .dev.vars.
-// Both Workers listen on 127.0.0.1, where freePorts found the ports free and
-// vite's proxy connects.
-const apiArgs = [
-  "dev",
-  "--ip",
-  "127.0.0.1",
-  "--port",
-  apiPort,
-  "--inspector-port",
-  apiInspector,
-  "--var",
-  shellArg(`ID_PUBLIC_KEYS:${publicKeys}`),
-  "--var",
-  `ALLOWED_ORIGINS:${screenOrigins}`,
-  "--var",
-  `FRONTEND_URL:${screenUrl}`,
+// One dev registry for both processes: vite-plugin's default
+// (~/.config/cloudflare/dev-registry/v5) differs from wrangler dev's, and `ID`
+// would then fail with `Worker "kan-game-local" not found`. The path is the
+// one kan/game docs/GAME_GUIDE.md「ローカルの開発」 settles on (wrangler's
+// default on Linux; elsewhere wrangler's default differs, but both processes
+// get this value anyway).
+const registryEnv = {
+  ...process.env,
+  CLOUDFLARE_DEV_REGISTRY_PATH: join(homedir(), ".config", ".wrangler", "registry"),
+};
+
+// The vars the game's Worker gets under vite, as JSON in VEGTAB_DEV_VARS
+// (vite.config.ts devVars): it checks the ID cookie with kan/game's local
+// public key, and accepts the screen's origin. These override wrangler.jsonc,
+// so the Worker needs no .dev.vars.
+const apiVars = {
+  ID_PUBLIC_KEYS: publicKeys,
+  ALLOWED_ORIGINS: screenOrigins,
+  FRONTEND_URL: screenUrl,
   // Signs the old vegtab.app accounts' tokens (the handover from the old URL)
-  "--var",
-  `JWT_SECRET:${process.env.JWT_SECRET || "local-dev-secret"}`,
+  JWT_SECRET: process.env.JWT_SECRET || "local-dev-secret",
   // The key of the daily seeds (src/worker/lib/seed.ts)
-  "--var",
-  `DAILY_SEED_SECRET:${process.env.DAILY_SEED_SECRET || "local-dev-daily-seed-secret"}`,
-];
+  DAILY_SEED_SECRET:
+    process.env.DAILY_SEED_SECRET || "local-dev-daily-seed-secret",
+};
 // Web Push stays off locally unless a key pair is given here
 // (scripts/generate-vapid-keys.ts).
 for (const name of ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"])
-  if (process.env[name]) apiArgs.push("--var", `${name}:${process.env[name]}`);
+  if (process.env[name]) apiVars[name] = process.env[name];
 
-// The ID platform takes requests from the screen (through the backend) and
-// serves its own portal pages.
+// The ID platform takes requests from the screen (through the game's Worker)
+// and serves its own portal pages. It listens on 127.0.0.1, where freePorts
+// found the port free.
 const gameArgs = [
   "dev",
   "--ip",
@@ -128,9 +121,7 @@ const gameArgs = [
   `PORTAL_ORIGIN:${portal}`,
 ];
 
-console.log(
-  `vegtab: ${screenUrl}  (backend http://localhost:${apiPort}, ID platform ${portal})`,
-);
+console.log(`vegtab: ${screenUrl}  (ID platform ${portal})`);
 
 /**
  * A package's own command, run directly (not through npx): stopping the child
@@ -144,22 +135,19 @@ const children = [
     cwd: gameDir,
     stdio: ["ignore", "inherit", "inherit"],
     shell,
+    env: registryEnv,
   }),
   // Only one process may read the keyboard: two readers would split the key
-  // presses, so it is this repository's backend.
-  spawn(bin(root, "wrangler"), apiArgs, {
-    cwd: root,
-    stdio: "inherit",
-    shell,
-  }),
+  // presses, so it is this repository's vite.
   // A moved port would be an origin the Workers reject, so fail instead.
   spawn(bin(root, "vite"), ["--port", screenPort, "--strictPort"], {
     cwd: root,
-    stdio: ["ignore", "inherit", "inherit"],
+    stdio: "inherit",
     shell,
     env: {
-      ...process.env,
-      VEGTAB_API_PORT: apiPort,
+      ...registryEnv,
+      VEGTAB_DEV_VARS: JSON.stringify(apiVars),
+      VEGTAB_INSPECTOR_PORT: apiInspector,
       VITE_KAN_GAME_PORTAL: portal,
     },
   }),

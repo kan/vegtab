@@ -58,6 +58,11 @@ Worker のパッケージを `SERVICE_WORKER_PACKAGES` と `SERVER_PACKAGES` か
 `SERVER_PACKAGES` に足す（`tests/ui/licenses-plugin.test.ts` が import と突き合わせる）。ただし `kan-game`（kan/game の
 ID の契約）は自前のコードなので、`OWN_PACKAGES` に置き、`SERVER_PACKAGES` にもライセンス一覧にも入れない。workbox の設定を変えて
 `SERVICE_WORKER_PACKAGES` とずれたら、build（`scripts/check-sw-licenses.ts`）が失敗する。
+Worker の bundle に `SERVER_PACKAGES`（とその依存）に無いパッケージが入ったら、build（`scripts/check-server-licenses.ts`）が
+失敗する。`src/worker` が `node:` のモジュールを import すると、`@cloudflare/vite-plugin` が足す polyfill（`unenv` など）もここで
+見つかる。
+Vite のプラグインは Worker の環境のビルドでも動くので、画面だけに掛けるものは `applyToEnvironment` で client に絞る
+（ライセンス一覧のプラグインは自身で絞る。外のプラグインは `vite.config.ts` の `clientOnly` で包む）。
 `package.json` の `dependencies` には Worker が bundle するパッケージを、画面のもの（vue など）は `devDependencies` に置く。
 
 ### 環境とリソース
@@ -69,7 +74,9 @@ ID の契約）は自前のコードなので、`OWN_PACKAGES` に置き、`SERV
 - ID 基盤（kan/game）を `../game`（または環境変数 `KAN_GAME_DIR`）に置き、kan/game 側で鍵の生成とローカル D1 の用意を
   済ませる（README「ローカルの ID 基盤」）。済んでいなければ `scripts/dev.mjs` は案内を出して止まる
 - `.dev.vars` は要らない。`scripts/dev.mjs` が `ID_PUBLIC_KEYS`、`ALLOWED_ORIGINS`、`FRONTEND_URL`、`JWT_SECRET`、
-  `DAILY_SEED_SECRET` を `--var` で渡す。`.dev.vars` を置くと、その値が `wrangler types` に入って `npm run typecheck` が失敗する
+  `DAILY_SEED_SECRET` を環境変数 `VEGTAB_DEV_VARS`（JSON）で `vite` へ渡し、`vite.config.ts` が `cloudflare({ config })` で
+  `vars` を上書きする（`command === 'serve'` のときだけ。ビルドには入れない）。`.dev.vars` を置くと、その値が
+  `wrangler types` に入って `npm run typecheck` が失敗する
 - ローカル D1 のマイグレーション適用（初回と、マイグレーションを足した後）: `npm run db:migrate`
 
 ### PWA アイコン
@@ -83,7 +90,8 @@ node -e "const s=require('sharp'),svg=require('fs').readFileSync('public/vegtab-
 
 ## ローカル開発の起動
 
-ID 基盤（kan/game の `wrangler dev`）、Worker（`wrangler dev`）、画面（`vite`）は `scripts/dev.mjs` がまとめて起動する。
+ID 基盤（kan/game の `wrangler dev`）とゲーム（`vite`）は `scripts/dev.mjs` がまとめて起動する。画面と Worker は
+`@cloudflare/vite-plugin` で同じ `vite` の中で動く（#135、kan/game の `docs/GAME_GUIDE.md`「ローカルの開発」）。
 
 | コマンド | 用途 |
 |---|---|
@@ -96,29 +104,41 @@ ID 基盤（kan/game の `wrangler dev`）、Worker（`wrangler dev`）、画面
   - 開く URL は、起動時に出る `roji: https://... -> localhost:<ポート>` の行か `roji routes` で確かめる。roji のドメインは
     環境ごとに違うので決め打ちしない
 - roji が使えない環境では `npm run dev:all` を使う。画面のポートは 5173 に固定で、使用中なら起動に失敗する
-- ID 基盤と Worker のポートは起動のたびに空いているものを選ぶ。Vite は `/api` と `/s/` を Worker へ転送し
-  （`vite.config.ts`、ポートは環境変数 `VEGTAB_API_PORT`）、Worker の `ID` binding は wrangler の dev registry で
-  ID 基盤につながる。ポートを決め打ちしない
+- ID 基盤のポートと 2 つの Worker の inspector のポートは起動のたびに空いているものを選ぶ（Worker の分は環境変数
+  `VEGTAB_INSPECTOR_PORT` で `cloudflare({ inspectorPort })` へ）。ポートを決め打ちしない
+- Worker の `ID` binding は dev registry で ID 基盤につながる。**`scripts/dev.mjs` が `CLOUDFLARE_DEV_REGISTRY_PATH` を
+  2 つのプロセスへ渡すのを外さない。** wrangler と vite-plugin で既定の場所が違い、外すと `ID` が
+  `Worker "kan-game-local" not found` で失敗する
+- cron は手元では自動で動かない。`/cdn-cgi/handler/scheduled?cron=5+15+*+*+*` を `vite` のポートへ送って起動する
 - roji 経由では画面とポータル（`localhost`）のホストが違い、ID の Cookie を共有しない。ポータル（復旧コード、退会）を
   通して確かめるときは `npm run dev:all` で起動する
-- 終了は `Ctrl+C`。3 つとも止まり、roji のルートも取り消される
+- 終了は `Ctrl+C`。2 つとも止まり、roji のルートも取り消される
 
 ## デプロイ
 
-SPA と API は 1 つの Worker で配信する。本番は `--env production` でデプロイするので、Worker 名は
+SPA と API は 1 つの Worker で配信する。本番は `wrangler.jsonc` の `env.production` でビルドするので、Worker 名は
 `vegtab-api-production`（dashboard で探すときはこの名前。`vegtab-api` は本番では使っていない）。SPA は Workers の Static Assets
-（`wrangler.jsonc` の `assets`、`dist`）で、`/api/*` `/s/*` だけが Worker のコードに回る。
+（`dist/client`）で、`/api/*` `/s/*` だけが Worker のコードに回る。
 
 ```bash
-# build（vue-tsc → vite build → ライセンス一覧の検査）→ 本番 D1 マイグレーション → Worker デプロイ（--env production）
+# CLOUDFLARE_ENV=production で build（vue-tsc → vite build → ライセンス一覧の検査）→ 本番 D1 マイグレーション → Worker デプロイ
 npm run deploy                 # = npm run deploy:production
 
 # DB マイグレーションだけを適用する場合
 npm run db:migrate:prod
 
-# 開発環境（vegtab-dev.kan-game.app）: build → 開発の D1 マイグレーション → Worker デプロイ（--env dev）
+# 開発環境（vegtab-dev.kan-game.app）: CLOUDFLARE_ENV=dev で build → 開発の D1 マイグレーション → Worker デプロイ
 npm run deploy:dev
 ```
+
+画面と Worker は `@cloudflare/vite-plugin` でまとめてビルドする（#135。仕組みは README「デプロイ」）。
+
+- 環境はビルドのときに `CLOUDFLARE_ENV` で決まる（`scripts/with-cloudflare-env.mjs`。npm script に `CLOUDFLARE_ENV=...` を
+  直接書くと Windows の cmd で動かない）。`wrangler deploy` は、ビルドが書いた `.wrangler/deploy/config.json` を読んで
+  `dist/vegtab_local/wrangler.json` の Worker を出す
+- **`wrangler deploy` に `--env` を付けない。ビルドせずに `wrangler deploy` だけを実行しない。** 前のビルドの環境のまま出るか、
+  Worker を別の設定でバンドルし直して画面の開かないサイトが出る（kan/pujan#23）。デプロイは `npm run deploy:<env>` だけで行う
+- `wrangler d1 ...` は従来どおり `--env` で環境を選ぶ
 
 kan/game と vegtab は互いを Service Binding で指す。新しい環境では vegtab の Worker（`GameService` を持つ）を先に出し、
 kan/game に `GAME_VEGTAB` を足すのはその後にする（先の Worker が無いと kan/game の退会が毎回失敗する）。
@@ -134,7 +154,7 @@ kan/game に `GAME_VEGTAB` を足すのはその後にする（先の Worker が
 npm test                         # 全部（core、ui、worker の 3 つの project）
 npx vitest run --project core    # パズルのコアだけ（ui、worker も同じ形）
 npm run typecheck                # 画面と core（vue-tsc）、wrangler types --check、Worker（tsc -p tsconfig.worker.json）
-npm run build                    # vue-tsc → vite build → scripts/check-sw-licenses.ts
+npm run build                    # vue-tsc → vite build → scripts/check-sw-licenses.ts → scripts/check-server-licenses.ts
 ```
 
 CI（`.github/workflows/ci.yml`）は型検査、テスト、build を回す。

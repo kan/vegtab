@@ -26,16 +26,11 @@ export const SERVICE_WORKER_PACKAGES = [
 
 /**
  * What src/worker imports from node_modules, taken with their dependencies.
- * tests/ui/licenses-plugin.test.ts checks it against the imports
+ * tests/ui/licenses-plugin.test.ts checks it against the imports, and scripts/check-server-licenses.ts
+ * against the Worker's bundle after `vite build` (what @cloudflare/vite-plugin adds, such as the
+ * nodejs_compat polyfills for a `node:` import, shows up only there)
  */
 export const SERVER_PACKAGES = ['@block65/webcrypto-web-push', 'jose'];
-
-/**
- * What wrangler adds to the Worker's bundle itself (its templates, the nodejs_compat polyfills), as
- * seen in `wrangler deploy --dry-run --metafile`. Listed without their dependencies, which are not
- * bundled
- */
-export const SERVER_BUNDLED_BY_WRANGLER = ['wrangler', 'unenv', '@cloudflare/unenv-preset'];
 
 /**
  * Virtual modules that bring a package's code into the bundle with no node_modules path: Vite's
@@ -91,7 +86,7 @@ function readJson(file: string): Record<string, unknown> {
 }
 
 /** The packages' directories, with everything they depend on */
-function withDependencies(roots: string[], fromDir: string): Set<string> {
+export function withDependencies(roots: string[], fromDir: string): Set<string> {
   const found = new Set<string>();
   const queue = roots.map(name => ({ name, from: fromDir }));
   while (queue.length > 0) {
@@ -193,13 +188,13 @@ export function licensesPlugin(options: {
   serviceWorker: string[];
   /** The packages the Worker (src/worker) imports, taken with their dependencies */
   server: string[];
-  /** Packages wrangler adds to the Worker's bundle itself, without their dependencies */
-  serverBundledByWrangler: string[];
 }): Plugin {
   let root = process.cwd();
   return {
     name: 'vegtab-licenses',
     apply: 'build',
+    // The screen's bundle only: the Worker's (@cloudflare/vite-plugin) is listed through options.server
+    applyToEnvironment: environment => environment.name === 'client',
     configResolved(config) {
       root = config.root;
     },
@@ -241,11 +236,6 @@ export function licensesPlugin(options: {
       add(appDirs, 'app');
       add(withDependencies(options.serviceWorker, root), 'sw');
       add(withDependencies(options.server, root), 'server');
-      add(options.serverBundledByWrangler.map(name => {
-        const dir = resolvePackageDir(name, root);
-        if (!dir) throw new Error(`licenses: ${name} is not installed`);
-        return dir;
-      }), 'server');
 
       // The oxc helpers go through the merge too, should the same version also be installed as a package
       const entries = mergeCopies([

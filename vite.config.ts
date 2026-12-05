@@ -1,11 +1,12 @@
-import { defineConfig } from 'vite';
+import { cloudflare } from '@cloudflare/vite-plugin';
+import { defineConfig, type Plugin } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import {
-  licensesPlugin, SERVER_BUNDLED_BY_WRANGLER, SERVER_PACKAGES, SERVICE_WORKER_PACKAGES,
+  licensesPlugin, SERVER_PACKAGES, SERVICE_WORKER_PACKAGES,
 } from './scripts/licenses-plugin.ts';
 
 /**
@@ -22,18 +23,42 @@ function appVersion(): string {
   }
 }
 
-export default defineConfig({
+/**
+ * The vars scripts/dev.mjs passes to the Worker under `vite`, as JSON in VEGTAB_DEV_VARS
+ * (kan/game docs/GAME_GUIDE.md「ローカルの開発」): what `wrangler dev --var` used to give
+ */
+function devVars(): Record<string, string> {
+  return JSON.parse(process.env.VEGTAB_DEV_VARS || '{}') as Record<string, string>;
+}
+
+/** Plugins that act on the screen's environment alone, not on the Worker's (@cloudflare/vite-plugin) */
+function clientOnly(plugins: Plugin[]): Plugin[] {
+  for (const plugin of plugins) plugin.applyToEnvironment = environment => environment.name === 'client';
+  return plugins;
+}
+
+export default defineConfig(({ command }) => ({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion()),
   },
   plugins: [
     vue(),
+    // The Worker (src/worker/) is built and served together with the screen. `CLOUDFLARE_ENV=dev|production`
+    // picks wrangler.jsonc's env at build time; without it the top level (local) is used (README「デプロイ」)
+    cloudflare({
+      inspectorPort: process.env.VEGTAB_INSPECTOR_PORT ? Number(process.env.VEGTAB_INSPECTOR_PORT) : undefined,
+      // Also called by `vite build`: the local values must not reach a deployed Worker
+      config: command === 'serve'
+        ? config => ({ vars: { ...config.vars, ...devVars() } })
+        : undefined,
+    }),
     licensesPlugin({
       serviceWorker: SERVICE_WORKER_PACKAGES,
       server: SERVER_PACKAGES,
-      serverBundledByWrangler: SERVER_BUNDLED_BY_WRANGLER,
     }),
-    VitePWA({
+    // The screen's build only: VitePWA also runs in the Worker's environment, whose output then gets
+    // registerSW.js and manifest.webmanifest (registerSW.js is uploaded with the Worker as a module)
+    ...clientOnly(VitePWA({
       registerType: 'autoUpdate',
       manifest: {
         name: 'Vege-Table',
@@ -60,7 +85,7 @@ export default defineConfig({
         // API の応答はキャッシュしない。/api/* はすべて認証付きでユーザーごとに内容が変わる（ランキングも
         // 自分の順位を含む）のに、キャッシュキーに Authorization が入らず、引き継ぎ後に旧アカウントの応答が返っていた
       },
-    }),
+    })),
   ],
   resolve: {
     alias: {
@@ -70,13 +95,5 @@ export default defineConfig({
   server: {
     port: 5173,
     allowedHosts: true,
-    // The API is same-origin (the kan-game.app ID cookie goes only with it): the backend's
-    // `wrangler dev` answers /api and the share pages. scripts/dev.mjs starts it on 127.0.0.1 on a
-    // free port and names it here. Origin is passed as it is, so the API sees this page's origin
-    // (ALLOWED_ORIGINS)
-    proxy: {
-      '/api': `http://127.0.0.1:${process.env.VEGTAB_API_PORT || 8788}`,
-      '/s/': `http://127.0.0.1:${process.env.VEGTAB_API_PORT || 8788}`,
-    },
   },
-});
+}));

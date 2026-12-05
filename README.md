@@ -55,7 +55,7 @@ npm run db:migrate
 
 ## 開発
 
-ID 基盤（kan/game の `wrangler dev`）、Worker（`wrangler dev`）、画面（`vite`）は `scripts/dev.mjs` がまとめて起動する（TAKO-SEN と同じ形）。
+ID 基盤（kan/game の `wrangler dev`）とゲーム（`vite`）は `scripts/dev.mjs` がまとめて起動する（kan/game の `docs/GAME_GUIDE.md`「ローカルの開発」）。画面と Worker は `@cloudflare/vite-plugin` で同じ `vite` の中で動くので、`/api` の proxy は無い。Worker のソースを変えると、`vite` がその場で反映する。
 
 | コマンド | 用途 |
 |---|---|
@@ -63,11 +63,15 @@ ID 基盤（kan/game の `wrangler dev`）、Worker（`wrangler dev`）、画面
 | `npm run dev:all`（`npm run dev`） | roji なしで起動する。画面は `http://localhost:5173` |
 
 - roji が使える環境（`command -v roji` が成功し、`roji health` が「正常」）では `npm run dev:roji` を使う。開く URL は起動時に出る `roji: https://... -> localhost:<ポート>` の行か `roji routes` で確かめる
-- ID 基盤と Worker のポートは、起動のたびに空いているものを選ぶ。画面の `/api` と `/s/` は Vite が Worker へ転送する（同一オリジン）。Worker の `ID` binding は、wrangler の dev registry で ID 基盤（`kan-game-local`）につながる
+- ID 基盤のポートと、2 つの Worker のデバッガー（inspector）のポートは、起動のたびに空いているものを選ぶ。Worker の inspector のポートは環境変数 `VEGTAB_INSPECTOR_PORT` で `vite.config.ts` の `cloudflare({ inspectorPort })` へ渡す
+- Worker の `ID` binding は、dev registry で ID 基盤（`kan-game-local`）につながる。dev registry の既定の場所は `wrangler dev` と `@cloudflare/vite-plugin` で違う。そこで `scripts/dev.mjs` が `CLOUDFLARE_DEV_REGISTRY_PATH` を `~/.config/.wrangler/registry` に設定して 2 つのプロセスへ渡す。これが無いと `ID` が `Worker "kan-game-local" not found` で失敗する
 - `scripts/dev.mjs` は、画面の URL を `ALLOWED_ORIGINS` として Worker と ID 基盤へ渡し、kan/game の `.dev.vars` の `ID_PUBLIC_KEYS` を Worker へ渡す。kan/game とこのリポジトリの `.dev.vars` に書き足す必要はない
+  - Worker へは、環境変数 `VEGTAB_DEV_VARS`（JSON）で `vite` へ渡し、`vite.config.ts` の `devVars()` が `cloudflare({ config })` で `vars` を上書きする。上書きは `vite` の開発サーバー（`command === 'serve'`）のときだけで、ビルドには入らない
+- 起動に `dist` は要らない
+- cron（`triggers`）は手元では自動で動かない。`curl "http://localhost:<vite のポート>/cdn-cgi/handler/scheduled?cron=5+15+*+*+*"` で起動する
 - roji 経由では、画面（roji の URL）とポータル（`localhost`）のホストが違い、ID の Cookie を共有しない。復旧コードや退会をポータルで試すときは `npm run dev:all` で起動し、起動時に出る ID 基盤の URL を開く
 - ローカルでは Web Push の送信は止まっている（秘密鍵が無い）。購読の登録はできるが、公開鍵は `wrangler.jsonc` の既定のもの。送信を試すときは、環境変数 `VAPID_PUBLIC_KEY` と `VAPID_PRIVATE_KEY` の組（`scripts/generate-vapid-keys.ts`）を両方付けて起動する
-- 終了は `Ctrl+C`。3 つとも止まり、roji のルートも取り消される。どれかが落ちたときも、ほかを止めて終了する
+- 終了は `Ctrl+C`。2 つとも止まり、roji のルートも取り消される。どちらかが落ちたときも、もう一方を止めて終了する
 
 ## テスト
 
@@ -83,7 +87,7 @@ npm run typecheck              # 型検査（画面と core、wrangler types --c
 
 | 環境 | URL | Worker | D1 | ID 基盤 |
 |---|---|---|---|---|
-| ローカル | `http://localhost:5173` | `wrangler dev` | ローカルの D1 | kan/game の `wrangler dev` |
+| ローカル | `http://localhost:5173` | `vite`（`@cloudflare/vite-plugin`） | ローカルの D1 | kan/game の `wrangler dev` |
 | 開発 | `https://vegtab-dev.kan-game.app` | `vegtab-dev` | `vegtab-dev` | `dev.kan-game.app`（Worker `kan-game-dev`） |
 | 本番 | `https://vegtab.kan-game.app` | `vegtab-api-production` | `tomado-db` | `kan-game.app`（Worker `kan-game`） |
 
@@ -91,15 +95,22 @@ npm run typecheck              # 型検査（画面と core、wrangler types --c
 
 ## デプロイ
 
-SPA と API は 1 つの Worker で配信する。SPA は Workers の Static Assets（`dist`）で、`/api/*` `/s/*` だけが Worker のコードに回る（`wrangler.jsonc` の `assets`）。
+SPA と API は 1 つの Worker で配信する。SPA は Workers の Static Assets（`dist/client`）で、`/api/*` `/s/*` だけが Worker のコードに回る（`wrangler.jsonc` の `assets`）。
 
 ```bash
-# 本番: build → 本番 D1 マイグレーション → Worker デプロイ（--env production）
+# 本番: 本番向けの build → 本番 D1 マイグレーション → Worker デプロイ
 npm run deploy                 # = npm run deploy:production
 
-# 開発（vegtab-dev.kan-game.app）: build → 開発の D1 マイグレーション → Worker デプロイ（--env dev）
+# 開発（vegtab-dev.kan-game.app）: 開発向けの build → 開発の D1 マイグレーション → Worker デプロイ
 npm run deploy:dev
 ```
+
+画面と Worker は Vite（`@cloudflare/vite-plugin`）でまとめてビルドする。CLI と設定ファイル（`wrangler.jsonc`）は wrangler のまま（#135）。
+
+- `vite build` は、画面を `dist/client/` に、Worker とデプロイに使う設定（`wrangler.json`）を `dist/vegtab_local/` に出す。どの環境向けでも、ディレクトリ名は最上位の `name` から付く
+- 環境は環境変数 `CLOUDFLARE_ENV` で選ぶ。`npm run deploy:<env>` は `scripts/with-cloudflare-env.mjs` で `CLOUDFLARE_ENV=<env>` を付けてビルドする。付けずにビルドすると最上位（ローカル）の設定になる（`npm run build`、CI）
+- ビルドは `.wrangler/deploy/config.json` を書き、続く `wrangler deploy` はこれを読んで、ビルド済みの Worker と `dist/client` を上げる。**`wrangler deploy` に `--env` を付けない。ビルドせずに単独で実行しない。** 環境はビルドの時点で決まるので、単独で実行すると前のビルドの環境のまま出る。手順は `npm run deploy:<env>` だけを使う
+- `wrangler d1 ...` はこのリダイレクトの影響を受けず、従来どおり `--env` で環境を選ぶ
 
 本番の `npm run deploy` は、出し終えたら `production` タグを今のコミット（HEAD）へ動かし、出した日時のタグ
 `production-<UTC の日時>` も足して push する（`tag:production`）。kan/dotfiles の `gh-blog-diff` が、本番に出た変更を
