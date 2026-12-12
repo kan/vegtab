@@ -42,7 +42,7 @@ kan/game 側で次を済ませる（手順の正本は kan/game の README）。
 cd ../game
 npm install
 npm run generate-key -- --dev-vars             # .dev.vars にローカル用の鍵を書く
-npx wrangler d1 migrations apply DB --local
+npm run db:migrate:local
 ```
 
 kan/game を別の場所に置くときは、環境変数 `KAN_GAME_DIR` で指定する。
@@ -55,7 +55,7 @@ npm run db:migrate
 
 ## 開発
 
-ID 基盤（kan/game の `wrangler dev`）とゲーム（`vite`）は `scripts/dev.mjs` がまとめて起動する（kan/game の `docs/GAME_GUIDE.md`「ローカルの開発」）。画面と Worker は `@cloudflare/vite-plugin` で同じ `vite` の中で動くので、`/api` の proxy は無い。Worker のソースを変えると、`vite` がその場で反映する。
+ID 基盤（kan/game の `cf dev`）とゲーム（`vite`）は `scripts/dev.mjs` がまとめて起動する（kan/game の `docs/GAME_GUIDE.md`「ローカルの開発」）。画面と Worker は `@cloudflare/vite-plugin` で同じ `vite` の中で動くので、`/api` の proxy は無い。Worker のソースを変えると、`vite` がその場で反映する。
 
 | コマンド | 用途 |
 |---|---|
@@ -64,7 +64,7 @@ ID 基盤（kan/game の `wrangler dev`）とゲーム（`vite`）は `scripts/d
 
 - roji が使える環境（`command -v roji` が成功し、`roji health` が「正常」）では `npm run dev:roji` を使う。開く URL は起動時に出る `roji: https://... -> localhost:<ポート>` の行か `roji routes` で確かめる
 - ID 基盤のポートと、2 つの Worker のデバッガー（inspector）のポートは、起動のたびに空いているものを選ぶ。Worker の inspector のポートは環境変数 `VEGTAB_INSPECTOR_PORT` で `vite.config.ts` の `cloudflare({ inspectorPort })` へ渡す
-- Worker の `ID` binding は、dev registry で ID 基盤（`kan-game-local`）につながる。dev registry の既定の場所は `wrangler dev` と `@cloudflare/vite-plugin` で違う。そこで `scripts/dev.mjs` が `CLOUDFLARE_DEV_REGISTRY_PATH` を `~/.config/.wrangler/registry` に設定して 2 つのプロセスへ渡す。これが無いと `ID` が `Worker "kan-game-local" not found` で失敗する
+- Worker の `ID` binding は、dev registry で ID 基盤（`kan-game-local`）につながる。dev registry の既定の場所は kan/game の `cf dev`（内部で `wrangler dev` が動く）と `@cloudflare/vite-plugin` で違う。そこで `scripts/dev.mjs` が `CLOUDFLARE_DEV_REGISTRY_PATH` を `~/.config/.wrangler/registry` に設定して 2 つのプロセスへ渡す。これが無いと `ID` が `Worker "kan-game-local" not found` で失敗する
 - `scripts/dev.mjs` は、画面の URL を `ALLOWED_ORIGINS` として Worker と ID 基盤へ渡し、kan/game の `.dev.vars` の `ID_PUBLIC_KEYS` を Worker へ渡す。kan/game とこのリポジトリの `.dev.vars` に書き足す必要はない
   - Worker へは、環境変数 `VEGTAB_DEV_VARS`（JSON）で `vite` へ渡し、`vite.config.ts` の `devVars()` が `cloudflare({ config })` で `vars` を上書きする。上書きは `vite` の開発サーバー（`command === 'serve'`）のときだけで、ビルドには入らない
   - `vite` では、このリポジトリの `.dev.vars`（無ければ `.env`、`.env.local`、環境変数）の値がこの上書きに勝つ。`scripts/dev.mjs` は、自分が渡す名前（`ALLOWED_ORIGINS` など）がそれらのファイルにあると止まり、同じ名前の環境変数は `vite` へ渡さない
@@ -88,7 +88,7 @@ npm run typecheck              # 型検査（画面と core、wrangler types --c
 
 | 環境 | URL | Worker | D1 | ID 基盤 |
 |---|---|---|---|---|
-| ローカル | `http://localhost:5173` | `vite`（`@cloudflare/vite-plugin`） | ローカルの D1 | kan/game の `wrangler dev` |
+| ローカル | `http://localhost:5173` | `vite`（`@cloudflare/vite-plugin`） | ローカルの D1 | kan/game の `cf dev` |
 | 開発 | `https://vegtab-dev.kan-game.app` | `vegtab-dev` | `vegtab-dev` | `dev.kan-game.app`（Worker `kan-game-dev`） |
 | 本番 | `https://vegtab.kan-game.app` | `vegtab-api-production` | `tomado-db` | `kan-game.app`（Worker `kan-game`） |
 

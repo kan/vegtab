@@ -60,7 +60,7 @@
         "FRONTEND_URL": "https://vegtab-dev.kan-game.app",
         "ALLOWED_ORIGINS": "https://vegtab-dev.kan-game.app",
         "LEGACY_HOST": "",
-        // Must match kan/game's env.dev (its wrangler.jsonc). To rotate, follow kan/game
+        // Must match kan/game's mode "dev" (its cloudflare.config.ts). To rotate, follow kan/game
         // docs/ID_DESIGN.md「鍵の管理」 and copy its new list here
         "ID_COOKIE_NAME": "__Secure-kgdev_id",
         "ID_ISSUER": "dev.kan-game.app",
@@ -100,7 +100,7 @@
         "FRONTEND_URL": "https://vegtab.kan-game.app",
         "ALLOWED_ORIGINS": "https://vegtab.kan-game.app",
         "LEGACY_HOST": "vegtab.app",
-        // Must match kan/game's env.production (its wrangler.jsonc)
+        // Must match kan/game's mode "production" (its cloudflare.config.ts)
         "ID_COOKIE_NAME": "__Secure-kg_id",
         "ID_ISSUER": "kan-game.app",
         "ID_PUBLIC_KEYS": "[{\"kid\":\"2026-10-18-ccfc63\",\"kty\":\"EC\",\"crv\":\"P-256\",\"x\":\"ddT7jKLdotzN141EdW32MjeKrySOCqm_OGKRbA27NBY\",\"y\":\"UR7l_tKX9mUzRzJElH_IFWQ36a0PggvU803FVXI_yqk\"}]",

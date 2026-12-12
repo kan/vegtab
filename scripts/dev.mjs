@@ -1,8 +1,8 @@
-// Starts the kan-game.app ID platform (kan/game's wrangler dev) and the game
-// (vite) together (kan/game docs/GAME_GUIDE.md「ローカルの開発」). The screen
-// and the Worker (the API and the share pages) are both served by vite through
+// Starts the kan-game.app ID platform (kan/game's cf dev) and the game (vite)
+// together (kan/game docs/GAME_GUIDE.md「ローカルの開発」). The screen and the
+// Worker (the API and the share pages) are both served by vite through
 // @cloudflare/vite-plugin, so there is no /api proxy. The ID platform takes a
-// free port, so another project's wrangler dev cannot collide. The Worker
+// free port, so another project's dev server cannot collide. The Worker
 // reaches it through the dev registry, which links the `ID` service binding to
 // the running kan/game Worker. Under `roji run`, vite listens on the port roji
 // chose and both Workers accept the URL roji assigned as an origin.
@@ -57,7 +57,7 @@ const gameDir = resolve(process.env.KAN_GAME_DIR ?? resolve(root, "../game"));
 const publicKeys = devVars(resolve(gameDir, ".dev.vars")).get("ID_PUBLIC_KEYS");
 if (!publicKeys) {
   console.error(
-    `kan/game is needed at ${gameDir} with its local key: run \`npm install\`, \`npm run generate-key -- --dev-vars\` and \`npx wrangler d1 migrations apply DB --local\` there (see its README), or set KAN_GAME_DIR.`,
+    `kan/game is needed at ${gameDir} with its local key: run \`npm install\`, \`npm run generate-key -- --dev-vars\` and \`npm run db:migrate:local\` there (see its README), or set KAN_GAME_DIR.`,
   );
   process.exit(1);
 }
@@ -87,9 +87,10 @@ const registryEnv = {
   ...process.env,
   CLOUDFLARE_DEV_REGISTRY_PATH: join(homedir(), ".config", ".wrangler", "registry"),
 };
-// Both run the top level (local) of their wrangler.jsonc: CLOUDFLARE_ENV left
-// in the shell by a manual deploy would pick the dev or production env, and
-// `ID` would then look for kan-game-dev in the registry.
+// The game runs the top level (local) of its wrangler.jsonc: CLOUDFLARE_ENV
+// left in the shell by a manual deploy would pick the dev or production env,
+// and `ID` would then look for kan-game-dev in the registry. kan/game gets
+// `--mode local` besides.
 delete registryEnv.CLOUDFLARE_ENV;
 
 // The vars the game's Worker gets under vite, as JSON in VEGTAB_DEV_VARS
@@ -134,9 +135,12 @@ for (const name of Object.keys(apiVars)) delete viteEnv[name];
 
 // The ID platform takes requests from the screen (through the game's Worker)
 // and serves its own portal pages. It listens on 127.0.0.1, where freePorts
-// found the port free.
+// found the port free. cf passes what follows `--` to wrangler dev.
 const gameArgs = [
   "dev",
+  "--mode",
+  "local",
+  "--",
   "--ip",
   "127.0.0.1",
   "--port",
@@ -159,7 +163,7 @@ const bin = (dir, name) =>
   resolve(dir, "node_modules/.bin", shell ? `${name}.cmd` : name);
 
 const children = [
-  spawn(bin(gameDir, "wrangler"), gameArgs, {
+  spawn(bin(gameDir, "cf"), gameArgs, {
     cwd: gameDir,
     stdio: ["ignore", "inherit", "inherit"],
     shell,

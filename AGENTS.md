@@ -92,7 +92,7 @@ node -e "const s=require('sharp'),svg=require('fs').readFileSync('public/vegtab-
 
 ## ローカル開発の起動
 
-ID 基盤（kan/game の `wrangler dev`）とゲーム（`vite`）は `scripts/dev.mjs` がまとめて起動する。画面と Worker は
+ID 基盤（kan/game の `cf dev`）とゲーム（`vite`）は `scripts/dev.mjs` がまとめて起動する。画面と Worker は
 `@cloudflare/vite-plugin` で同じ `vite` の中で動く（#135、kan/game の `docs/GAME_GUIDE.md`「ローカルの開発」）。
 
 | コマンド | 用途 |
