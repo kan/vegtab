@@ -213,6 +213,10 @@ export default {
     account: 'アカウント',
     install: 'ホーム画面に追加',
   },
+  otherGames: {
+    title: 'ほかのゲーム',
+    all: 'すべてのゲーム',
+  },
   install: {
     title: 'ホーム画面に追加',
     intro: 'iPhone と iPad では、Safari の共有メニューから Vege-Table をホーム画面に追加できます。',

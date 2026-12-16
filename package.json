@@ -26,7 +26,7 @@
   "dependencies": {
     "@block65/webcrypto-web-push": "^2.0.0",
     "jose": "^6.3.0",
-    "kan-game": "github:kan/game#semver:^1.0.1"
+    "kan-game": "github:kan/game#semver:^1.1.0"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.72.1",

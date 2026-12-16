@@ -11,6 +11,7 @@ import RankingModal from '@/components/RankingModal.vue';
 import DebugPanel from '@/components/DebugPanel.vue';
 import MenuSheet from '@/components/MenuSheet.vue';
 import NameDialog from '@/components/NameDialog.vue';
+import OtherGamesBar from '@/components/OtherGamesBar.vue';
 import { showToast } from '@/api/client';
 import { buildShareUrl } from '@/utils/shareUrl';
 import { isRemovedMode } from '@/lib/legacyData';
@@ -320,6 +321,8 @@ const gameOverScore = computed(() => store.isCleared
         </button>
         <button v-if="isDev" class="btn btn-debug" @click="debugPanel?.show()">{{ t('puzzle.debug') }}</button>
       </footer>
+      <!-- Apart from the round buttons, ruled off and small, so a finger slipping off them does not leave the game -->
+      <OtherGamesBar place="puzzle" />
 
 
       <NameDialog :open="showNamePrompt" @close="showNamePrompt = false" />

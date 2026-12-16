@@ -213,6 +213,10 @@ export default {
     account: 'Account',
     install: 'Add to Home Screen',
   },
+  otherGames: {
+    title: 'Other games',
+    all: 'All games',
+  },
   install: {
     title: 'Add to Home Screen',
     intro: 'On iPhone and iPad, you can add Vege-Table to the Home Screen from the share menu of Safari.',

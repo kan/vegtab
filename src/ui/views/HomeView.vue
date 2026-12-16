@@ -16,6 +16,7 @@ import { rankMedalIcon } from '@/lib/rankMedal';
 import { getUserId } from '@/api/id';
 import { trophyIcon } from '@/assets/icons';
 import VegetableIcon from '@/components/VegetableIcon.vue';
+import OtherGamesBar from '@/components/OtherGamesBar.vue';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -287,6 +288,7 @@ onUnmounted(() => {
       </div>
     </section>
 
+    <OtherGamesBar place="home" />
 
     <!-- Sound prompt modal (first visit) -->
     <Teleport to="body">
