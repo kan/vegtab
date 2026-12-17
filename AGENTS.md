@@ -7,7 +7,7 @@
 **Vege-Table** — デイリーパズル（3 マッチ）で、おじゃまタイルを全て消すまでの手数を競うカジュアルゲーム。Wordle モデル。
 モードは Clear だけ（Sprint / Survival / Cascade は #102 で撤去した）。
 
-- 仕様の正本は `docs/DESIGN.md`（ゲームのルール、画面、デイリー、ランキング、実績）と `docs/DATA_CONTRACT.md`（操作の表現、
+- 仕様は `docs/DESIGN.md`（ゲームのルール、画面、デイリー、ランキング、実績）と `docs/DATA_CONTRACT.md`（操作の表現、
   端末の保存、API、回数の制限、退会、旧 URL からの引き継ぎ、D1）。ゲームルール、API、データ構造に関わる変更の前に、該当する節を読む
 - 本番 URL `https://vegtab.kan-game.app`（kan-game.app のゲームの 1 つ）。旧 URL `https://vegtab.app` は移転の案内と
   旧アカウントの引き継ぎだけを行う（`docs/DATA_CONTRACT.md`「旧 URL からの引き継ぎ」）
@@ -124,6 +124,7 @@ SPA と API は 1 つの Worker で配信する。本番は `wrangler.jsonc` の
 
 ```bash
 # CLOUDFLARE_ENV=production で build（vue-tsc → vite build → ライセンス一覧の検査）→ 本番 D1 マイグレーション → Worker デプロイ
+# → `production` タグを付け直し、`production-<日時>` タグと一緒に origin へ push（強制 push）
 npm run deploy                 # = npm run deploy:production
 
 # DB マイグレーションだけを適用する場合
@@ -185,7 +186,7 @@ CI（`.github/workflows/ci.yml`）は型検査、テスト、build を回す。
     kan/game が配るパッケージ `kan-game` から import する（#129、kan/game の `docs/GAME_GUIDE.md`「依存として入れる」）。
     **同じコードを vegtab に写して持たない。** 版は kan/game の tag を semver で指す（`package.json` の
     `github:kan/game#semver:^<版>`）。kan/game が新しい版を出したら `npm install "kan-game@github:kan/game#semver:^<版>"`
-    で上げる（Dependabot がこの依存の PR を出すかは未確認）
+    で上げる（Dependabot も minor-and-patch のグループで上げる。#131 で確認）
   - 状態を変える API は `Origin` が `ALLOWED_ORIGINS` に含まれることを必須にする（`requireAccount` が確かめる）
   - 名前は ID 基盤の `registerName`（RPC）で登録し、`profiles` に写す。名前の規則を vegtab で持たない
   - 記録を持つテーブルを足したら、退会（`src/worker/lib/account.ts` の `ACCOUNT_TABLES`）にも足す
