@@ -23,7 +23,7 @@ kan-game.app のゲームの 1 つで、本番は `https://vegtab.kan-game.app`�
 ## セットアップ
 
 ### 前提
-- Node.js 22+
+- Node.js 22.19+
 - Cloudflare アカウント
 - kan/game（ID 基盤）をこのリポジトリの隣（`../game`）に置く。ローカルでも ID は本番と同じ経路（ID 基盤の Cookie）で発行と検証をする
 
