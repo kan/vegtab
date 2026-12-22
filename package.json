@@ -25,24 +25,24 @@
   },
   "dependencies": {
     "@block65/webcrypto-web-push": "^2.0.0",
-    "jose": "^6.3.0",
+    "jose": "^6.3.1",
     "kan-game": "github:kan/game#semver:^1.1.0"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.72.1",
-    "@cloudflare/vitest-plugin": "^1.10.3",
+    "@cloudflare/vite-plugin": "^1.72.2",
+    "@cloudflare/vitest-plugin": "^1.11.3",
     "@types/qrcode": "^1.5.6",
     "@vitejs/plugin-vue": "^6.1.1",
     "pinia": "^4.1.0",
     "qrcode": "^1.5.4",
     "typescript": "^6.0.3",
-    "vite": "^8.4.1",
+    "vite": "^8.4.2",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2",
     "vue": "^3.5.47",
-    "vue-i18n": "^11.4.26",
-    "vue-tsc": "^3.4.0",
-    "wrangler": "^4.171.0"
+    "vue-i18n": "^11.5.0",
+    "vue-tsc": "^3.4.1",
+    "wrangler": "^4.173.1"
   },
   "overrides": {
     "sharp": "^0.35.5",
