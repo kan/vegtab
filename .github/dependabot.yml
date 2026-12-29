@@ -23,6 +23,10 @@ updates:
       # 7.1 でもまだ動かなければ 7.1.x をこの一覧に追加する
       - dependency-name: "typescript"
         versions: ["7.0.x"]
+      # @cloudflare/vite-plugin 2 系は wrangler.jsonc を読まず、cloudflare.config.ts と cf deploy が
+      # 要る。cf へ移すまで（#100）は 1 系に留める。移すときにこの項目を消す
+      - dependency-name: "@cloudflare/vite-plugin"
+        versions: [">=2.0.0"]
     groups:
       minor-and-patch:
         update-types:
